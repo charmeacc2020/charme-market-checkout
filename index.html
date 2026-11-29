@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Char Me 結帳">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<title>Char Me 市集結帳</title>
+</head>
+<body>
+<header id="top">
+  <div id="brand"><img src="logo.png" alt="Char Me"><div id="who">尚未設定</div></div>
+  <button id="syncBadge" class="badge" type="button">未上傳 0</button>
+</header>
+
+<main>
+  <!-- 結帳（含換貨、退貨、報損、補貨到攤位） -->
+  <section id="v-scan" class="view">
+    <div id="modes" class="seg" role="tablist">
+      <button data-mode="sale" class="on">結帳</button>
+      <button data-mode="exchange">換貨</button>
+      <button data-mode="return">退貨</button>
+      <button data-mode="loss">報損</button>
+      <button data-mode="restock">補貨</button>
+    </div>
+    <p id="modeHint" class="hint"></p>
+    <div id="cam">
+      <video id="video" playsinline muted></video>
+      <div id="camMsg">點這裡開相機</div>
+    </div>
+    <div id="flash" aria-live="polite"></div>
+    <ol id="lines"></ol>
+    <div id="gifts"></div>
+    <div id="reasonBox" hidden>
+      <div class="label">報損原因</div>
+      <div id="reasons" class="grid2"></div>
+    </div>
+    <div id="sum"><span id="count">0 件</span><span id="total">NT$ 0</span></div>
+    <p id="diffMsg" class="hint"></p>
+    <div class="row2">
+      <button id="btnManual" class="ghost">手動加</button>
+      <button id="btnVoid" class="ghost">作廢這筆</button>
+    </div>
+    <button id="btnNext" class="primary">去收款</button>
+  </section>
+
+  <!-- 收款 -->
+  <section id="v-pay" class="view" hidden>
+    <div id="payTotal" class="big">NT$ 0</div>
+    <p class="hint center">照這個金額寫收據</p>
+    <div class="label">付款方式</div>
+    <div id="pays" class="grid2"></div>
+    <div id="cashBox" hidden>
+      <div class="label">顧客給</div>
+      <div id="cashOpts" class="grid3"></div>
+      <button id="cashOtherBtn" type="button" class="ghost wide">其他金額</button>
+      <input id="cashOther" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="輸入顧客給的金額，例如 3070" autocomplete="off" hidden>
+      <div id="changeMsg" class="mid"></div>
+    </div>
+    <div class="label">是官網會員嗎？（可跳過）</div>
+    <div id="members" class="grid2"></div>
+    <div class="label">從哪裡知道我們？（可跳過）</div>
+    <div id="sources" class="grid2"></div>
+    <div class="row2">
+      <button id="btnBack" class="ghost">回去改商品</button>
+      <button id="btnDone" class="primary">結帳完成</button>
+    </div>
+  </section>
+
+  <!-- 該補了 -->
+  <section id="v-refill" class="view" hidden>
+    <h2>該補了</h2>
+    <p id="refillMeta" class="hint"></p>
+    <div id="refillList"></div>
+    <button id="btnRefresh" class="ghost wide">重新整理</button>
+  </section>
+
+  <!-- 今日小結 -->
+  <section id="v-summary" class="view" hidden>
+    <h2>今日小結（這支手機）</h2>
+    <div id="sumBody"></div>
+    <button id="btnCsv" class="primary">匯出今天檔案</button>
+  </section>
+
+  <!-- 今日紀錄 -->
+  <section id="v-log" class="view" hidden>
+    <h2>今天的紀錄（這支手機）</h2>
+    <p class="hint">按錯已完成的那筆，可以在這裡作廢。作廢也會留紀錄。</p>
+    <ol id="logList"></ol>
+  </section>
+
+  <!-- 設定 -->
+  <section id="v-set" class="view" hidden>
+    <img id="setLogo" src="logo.png" alt="Char Me">
+    <h2>設定</h2>
+    <p class="hint" id="setWarn"></p>
+    <label class="label" for="sMarket">場次</label>
+    <div id="sMarket" class="grid2"></div>
+    <label class="label" for="sDevice">你的名字（當手機代號）</label>
+    <input id="sDevice" autocomplete="off">
+    <label class="label" for="sEndpoint">紀錄表網址</label>
+    <input id="sEndpoint" autocomplete="off" inputmode="url">
+    <label class="label" for="sKey">通行碼</label>
+    <input id="sKey" autocomplete="off">
+    <button id="btnSave" class="primary">儲存並下載商品清單</button>
+    <p id="setMsg" class="hint"></p>
+    <button id="btnTestScan" class="ghost wide">測試掃碼</button>
+    <p class="hint" id="verInfo"></p>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button data-view="v-scan" class="on">結帳</button>
+  <button data-view="v-refill">該補了</button>
+  <button data-view="v-summary">小結</button>
+  <button data-view="v-log">紀錄</button>
+  <button data-view="v-set">設定</button>
+</nav>
+
+<dialog id="dlgManual">
+  <form method="dialog">
+    <div class="label">打標籤上的 4 位短碼，或品名的字</div>
+    <input id="mInput" autocomplete="off">
+    <ol id="mList"></ol>
+    <button class="ghost wide" value="cancel">關閉</button>
+  </form>
+</dialog>
+
+<dialog id="dlgConfirm">
+  <form method="dialog">
+    <p id="cText"></p>
+    <div class="row2"><button class="ghost" value="no">取消</button><button class="primary" value="yes" id="cYes">確定</button></div>
+  </form>
+</dialog>
+
+<script src="core.js"></script>
+<script src="mock.js"></script>
+<script src="vendor/barcode-detector-ponyfill.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
