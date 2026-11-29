@@ -3,7 +3,7 @@
  * 這支程式裡沒有金鑰、成本、官網庫存。 */
 (function () {
   'use strict';
-  var VERSION = '0.1.4（2026-11-30）';
+  var VERSION = '0.1.5（2026-11-30）';
   var C = window.MarketCore;
   var $ = function (id) { return document.getElementById(id); };
   var LS = {
@@ -511,11 +511,41 @@
   });
   document.querySelectorAll('#modes button').forEach(function (b) { b.onclick = function () { setMode(b.dataset.mode); }; });
 
+  /* ---------- 設定連結 ---------- */
+  // 連結長這樣：結帳頁網址#setup=<紀錄表網址與通行碼編碼>。#後面的內容不會送到任何伺服器。
+  function readSetup(text) {
+    var m = String(text || '').match(/#setup=([A-Za-z0-9_\-]+)/);
+    if (!m) return null;
+    try {
+      var b64 = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (b64.length % 4) b64 += '=';
+      var o = JSON.parse(decodeURIComponent(escape(atob(b64))));
+      return o && o.e && o.k ? o : null;
+    } catch (e) { return null; }
+  }
+  function applySetup(o) {
+    S.settings.endpoint = o.e; S.settings.key = o.k; saveAll();
+    S.view = 'v-set'; renderSet();
+    $('setMsg').textContent = '已帶入紀錄表網址和通行碼。請選場次、填你的名字，再按儲存。';
+  }
+  // 設定頁的「紀錄表網址」欄也接受整串設定連結（iPhone 從主畫面圖示打開時用得到）
+  $('sEndpoint').addEventListener('input', function () {
+    var o = readSetup(this.value); if (!o) return;
+    this.value = o.e; $('sKey').value = o.k; S.settings.endpoint = o.e; S.settings.key = o.k; saveAll();
+    $('setMsg').textContent = '已帶入紀錄表網址和通行碼。請選場次、填你的名字，再按儲存。';
+  });
+
   /* ---------- 啟動 ---------- */
   indexCatalog();
+  var setupFromLink = readSetup(location.hash);
   var o = openRec(); if (o) { S.mode = o.type === 'void' ? 'sale' : o.type; if (o.type === 'exchange' && o.items.some(function (it) { return it.qty < 0; })) S.exSide = 1; }
   if (!ready()) S.view = 'v-set';
   if (S.view === 'v-set') renderSet();
+  if (setupFromLink) {
+    applySetup(setupFromLink);
+    // 已經是主畫面圖示打開的，就把連結尾巴清掉；還在瀏覽器裡的先留著，「加到主畫面」時才會一起帶過去
+    var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (standalone && history.replaceState) history.replaceState(null, '', location.pathname);
+  }
   render(); sync();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
   window.__mc = S; window.__mcScan = onCode; window.__mcSync = sync; // 測試用
