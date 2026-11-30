@@ -3,7 +3,7 @@
  * 這支程式裡沒有金鑰、成本、官網庫存。 */
 (function () {
   'use strict';
-  var VERSION = '0.1.6（2026-11-30）';
+  var VERSION = '0.1.7（2026-11-30）';
   var C = window.MarketCore;
   var $ = function (id) { return document.getElementById(id); };
   var LS = {
@@ -122,7 +122,7 @@
     b.textContent = '未上傳 ' + q + (rj ? '．被退回 ' + rj : ''); b.className = 'badge' + (q || rj ? ' pending' : '');
     document.querySelectorAll('#tabs button').forEach(function (x) { x.classList.toggle('on', x.dataset.view === S.view || (S.view === 'v-pay' && x.dataset.view === 'v-scan')); });
     document.querySelectorAll('.view').forEach(function (v) { v.hidden = v.id !== S.view; });
-    if (S.view === 'v-scan') { renderScan(); if (stream) { var vv = $('video'); if (vv.paused) vv.play().catch(function () {}); } }
+    if (S.view === 'v-scan') { renderScan(); if (stream) { var vv = $('video'); if (vv.paused) vv.play().catch(function () {}); fitSoon(); } }
     if (S.view === 'v-pay') renderPay();
   }
 
@@ -419,7 +419,13 @@
       var li = document.createElement('li');
       var isVoid = r.status === 'void' || voided[r.id];
       var label = (C.TYPE_ZH[r.type] || r.type) + '　' + C.fmtTime(r.t_done).slice(0, 5) + '　' + (r.type === 'void' ? '作廢 ' + r.ref : (r.type === 'loss' || r.type === 'restock' ? r.items.length + ' 對' : money(r.total)));
-      li.innerHTML = '<span class="n' + (isVoid && r.type !== 'void' ? ' void' : '') + '">' + esc(label) + (r.rejected ? '<br><b style="color:var(--warn)">紀錄表不收：' + esc(r.rejected) + '</b>' : '') + (S.queue.indexOf(r.id) >= 0 ? '<br><small>未上傳</small>' : '') + '</span>';
+      var detail = r.items.map(function (it) { return (it.qty < 0 ? '拿回 ' : '') + esc(it.name); }).concat((r.gifts || []).map(function (g) { return '贈品 ' + esc(g.color || '未選色'); })).join('<br>');
+      li.innerHTML = '<span class="n' + (isVoid && r.type !== 'void' ? ' void' : '') + '">' + esc(label) + (detail ? '<small class="items" hidden><br>' + detail + '</small>' : '') + (r.rejected ? '<br><b style="color:var(--warn)">紀錄表不收：' + esc(r.rejected) + '</b>' : '') + (S.queue.indexOf(r.id) >= 0 ? '<br><small>未上傳</small>' : '') + '</span>';
+      if (r.items.length) {
+        var sb = document.createElement('button'); sb.type = 'button'; sb.textContent = '看商品';
+        sb.onclick = function () { var x = li.querySelector('.items'); x.hidden = !x.hidden; sb.textContent = x.hidden ? '看商品' : '收起'; };
+        li.appendChild(sb);
+      }
       if (!isVoid && r.type !== 'void' && r.status === 'done') {
         var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = '作廢';
         bt.onclick = function () {
@@ -502,9 +508,21 @@
     $('camMsg').textContent = '開相機中…';
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }).then(function (s) {
       stream = s; var v = $('video'); v.srcObject = s; return v.play();
-    }).then(makeDetector).then(function () { $('cam').classList.add('live'); loopOn = true; loop(); })
+    }).then(makeDetector).then(function () { $('cam').classList.add('live'); fitSoon(); loopOn = true; loop(); })
       .catch(function (e) { stopCam(); $('camMsg').textContent = '開不了相機：' + (e && e.name === 'NotAllowedError' ? '請允許使用相機' : (e && e.message || e)) + '。可以先用「手動加」。點這裡再試一次'; });
   }
+  function fitVideo() {
+    var v = $('video'), box = $('cam'), vw = v.videoWidth, vh = v.videoHeight, bw = box.clientWidth, bh = box.clientHeight;
+    if (!vw || !vh || !bw || !bh) return;
+    var k = Math.max(bw / vw, bh / vh), w = Math.ceil(vw * k), h = Math.ceil(vh * k);
+    v.style.width = w + 'px'; v.style.height = h + 'px';
+    v.style.left = Math.floor((bw - w) / 2) + 'px'; v.style.top = Math.floor((bh - h) / 2) + 'px';
+  }
+  function fitSoon() { fitVideo(); [100, 400, 1000, 2000].forEach(function (t) { setTimeout(fitVideo, t); }); }
+  $('video').addEventListener('loadedmetadata', fitSoon);
+  $('video').addEventListener('resize', fitSoon);
+  $('video').addEventListener('playing', fitSoon);
+  window.addEventListener('resize', fitSoon);
   function stopCam() {
     loopOn = false; if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null;
     $('cam').classList.remove('live'); $('camMsg').textContent = '點這裡開相機';
@@ -572,6 +590,13 @@
     if (standalone && history.replaceState) history.replaceState(null, '', location.pathname);
   }
   render(); sync();
+  // 每次打開、有網路時自動更新商品清單（後台改了品名、規格、售價，手機不用再按儲存）；沒網路就沿用手機上的那份
+  if (ready() && S.settings.endpoint !== 'demo') {
+    api('GET', { action: 'products' }).then(function (j) {
+      if (!j || !j.products || !j.products.length) return;
+      S.catalog = { products: j.products, config: j.config, at: Date.now() }; LS.set('mc.catalog', S.catalog); indexCatalog(); render();
+    }).catch(function () {});
+  }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
   window.__mc = S; window.__mcScan = onCode; window.__mcSync = sync; // 測試用
 })();

@@ -44,7 +44,7 @@ button:disabled { opacity: .45; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .row2 .primary { margin-top: 0; }
 #cam { position: relative; margin: 10px 0; height: 150px; background: var(--soft); border-radius: 8px; overflow: hidden; }
-#cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+#cam video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; object-fit: fill; display: block; }
 #camMsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--sub); text-align: center; padding: 0 12px; }
 #cam.live #camMsg { display: none; }
 #flash { min-height: 24px; font-size: var(--fs-s); }
@@ -84,3 +84,5 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 #dlgDone #dDetail { margin: 8px 0 4px; }
 #dlgDone #dDetail b { color: var(--brand-dk); }
 #dlgDone .primary { margin-top: 16px; }
+#logList li .items { color: var(--sub); }
+#logList li button + button { margin-left: 6px; }
