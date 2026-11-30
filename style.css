@@ -44,7 +44,7 @@ button:disabled { opacity: .45; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
 .row2 .primary { margin-top: 0; }
 #cam { position: relative; margin: 10px 0; height: 150px; background: var(--soft); border-radius: 8px; overflow: hidden; }
-#cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+#cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 #camMsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--sub); text-align: center; padding: 0 12px; }
 #cam.live #camMsg { display: none; }
 #flash { min-height: 24px; font-size: var(--fs-s); }
@@ -76,3 +76,11 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .kv { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .void { color: var(--sub); text-decoration: line-through; }
 #cashOther { margin-top: 8px; font-size: var(--fs-l); }
+
+/* 結帳完成畫面：整頁蓋住，按「下一位客人」才回去 */
+#dlgDone { text-align: center; padding: 28px 20px 20px; }
+#dlgDone .doneMark { width: 72px; height: 72px; margin: 0 auto 12px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 40px; line-height: 72px; font-weight: 700; }
+#dlgDone .doneTitle { font-size: 1.4rem; font-weight: 700; color: var(--brand-dk); margin-bottom: 6px; }
+#dlgDone #dDetail { margin: 8px 0 4px; }
+#dlgDone #dDetail b { color: var(--brand-dk); }
+#dlgDone .primary { margin-top: 16px; }

@@ -3,7 +3,7 @@
  * 這支程式裡沒有金鑰、成本、官網庫存。 */
 (function () {
   'use strict';
-  var VERSION = '0.1.5（2026-11-30）';
+  var VERSION = '0.1.6（2026-11-30）';
   var C = window.MarketCore;
   var $ = function (id) { return document.getElementById(id); };
   var LS = {
@@ -98,6 +98,7 @@
   function onCode(raw) {
     var code = String(raw || '').trim();
     var now = Date.now();
+    if ($('dlgDone').open) return; // 完成畫面還開著時不收新掃碼，避免加到下一位
     // 同一張標籤停在鏡頭前不重複加：要離開鏡頭 1 秒以上，再掃同一碼才算第二件
     if (code === lastScan.code && now - lastScan.seen < 1000) { lastScan.seen = now; return; }
     lastScan = { code: code, seen: now };
@@ -121,7 +122,7 @@
     b.textContent = '未上傳 ' + q + (rj ? '．被退回 ' + rj : ''); b.className = 'badge' + (q || rj ? ' pending' : '');
     document.querySelectorAll('#tabs button').forEach(function (x) { x.classList.toggle('on', x.dataset.view === S.view || (S.view === 'v-pay' && x.dataset.view === 'v-scan')); });
     document.querySelectorAll('.view').forEach(function (v) { v.hidden = v.id !== S.view; });
-    if (S.view === 'v-scan') renderScan();
+    if (S.view === 'v-scan') { renderScan(); if (stream) { var vv = $('video'); if (vv.paused) vv.play().catch(function () {}); } }
     if (S.view === 'v-pay') renderPay();
   }
 
@@ -256,8 +257,32 @@
     S.queue.push(r.id); S.openId = null; saveAll();
     var msg = { sale: '結帳完成 ' + money(r.total), exchange: '換貨完成', 'return': '退貨完成，退 ' + (-r.total) + ' 元', loss: '報損完成', restock: '補貨完成，已加進攤位庫存' }[r.type];
     S.view = 'v-scan'; startNew(r.type === 'sale' || r.type === 'restock' ? r.type : 'sale'); render(); flash(msg); beep(true);
+    showDone(r);
     sync();
     return true;
+  }
+  // 結帳完成畫面：蓋住整頁，讓人確定這筆真的存好了，按「下一位客人」才關
+  function showDone(r) {
+    var n = r.items.filter(function (i) { return i.qty > 0; }).length, back = r.items.length - n;
+    var title = { sale: '結帳完成', exchange: '換貨完成', 'return': '退貨完成', loss: '報損完成', restock: '補貨完成' }[r.type];
+    var amount = '', detail = '';
+    if (r.type === 'sale') {
+      amount = money(r.total);
+      detail = n + ' 件' + (r.gifts && r.gifts.length ? '＋贈品 ' + r.gifts.length + ' 對' : '') + '．' + (r.pay || '');
+      if (r.pay === '現金' && r.paid != null) detail += '<br>收 ' + r.paid.toLocaleString('en-US') + '，<b>找 ' + C.change(r.total, r.paid).toLocaleString('en-US') + '</b>';
+    } else if (r.type === 'exchange') {
+      amount = r.total > 0 ? '補收 ' + money(r.total) : r.total < 0 ? '退 ' + money(-r.total) : '不用補錢';
+      detail = '拿回 ' + back + ' 件，換出 ' + n + ' 件' + (r.total > 0 && r.pay ? '．' + r.pay : '');
+    } else if (r.type === 'return') {
+      amount = '退 ' + money(-r.total); detail = '退回 ' + back + ' 件';
+    } else if (r.type === 'loss') {
+      detail = '報損 ' + r.items.length + ' 件' + (r.reason ? '．' + r.reason : '');
+    } else if (r.type === 'restock') {
+      detail = '補到攤位 ' + r.items.length + ' 件';
+    }
+    $('dTitle').textContent = title; $('dAmount').textContent = amount; $('dAmount').hidden = !amount;
+    $('dDetail').innerHTML = detail; $('dId').textContent = '紀錄編號 ' + r.id + '．已存在這支手機，有網路會自動上傳';
+    var d = $('dlgDone'); if (!d.open) d.showModal(); $('dNext').focus();
   }
   $('btnNext').onclick = function () {
     var r = cur();
