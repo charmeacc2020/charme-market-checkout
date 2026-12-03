@@ -3,7 +3,7 @@
  * 這支程式裡沒有金鑰、成本、官網庫存。 */
 (function () {
   'use strict';
-  var VERSION = '0.1.7（2026-11-30）';
+  var VERSION = '0.1.8（2026-12-02）';
   var C = window.MarketCore;
   var $ = function (id) { return document.getElementById(id); };
   var LS = {
@@ -313,17 +313,29 @@
     });
   };
 
+  /* 標籤上印給人看的碼（12/2 Claire）：母SKU後四碼＋官網顏色字母，多尺寸再加尺寸，例 0941-S、0984-S 1.1cm。規則與 tools/make_labels.py 的 label_code 相同 */
+  function tagOf(p) {
+    var m = /^(\d+)-\d\d([A-Z]+)(.*)$/.exec(String(p.sku || ''));
+    if (!m) return String(p.c);
+    var t = m[1].slice(-4) + '-' + m[2], rest = m[3], n = p.name || '';
+    if (/cm/.test(rest)) t += ' ' + rest;
+    else if (n.indexOf('(') >= 0 && /mm/.test(n)) t += ' ' + n.slice(n.indexOf('(') + 1, n.indexOf(')')).split('-')[0].replace('mm', '') + 'mm';
+    else if (m[1] === '2034100908') t += rest === '100' ? ' 1克拉' : ' 40分';
+    return t;
+  }
+  function norm(x) { return String(x).toUpperCase().replace(/[\s\-]/g, ''); }
+
   /* ---------- 手動加 ---------- */
   $('btnManual').onclick = function () { $('mInput').value = ''; $('mList').innerHTML = ''; $('dlgManual').showModal(); setTimeout(function () { $('mInput').focus(); }, 50); };
   $('mInput').oninput = function () {
     var q = this.value.trim(); var ol = $('mList'); ol.innerHTML = '';
     if (!q) return;
     var list = ((S.catalog && S.catalog.products) || []).filter(function (p) {
-      return String(p.c).indexOf(q) === 0 || String(p.sku).slice(-q.length) === q || p.name.indexOf(q) >= 0;
+      return norm(tagOf(p)).indexOf(norm(q)) === 0 || String(p.c).indexOf(q) === 0 || String(p.sku).slice(-q.length) === q || p.name.indexOf(q) >= 0;
     }).slice(0, 12);
     if (!list.length) { ol.innerHTML = '<li>找不到</li>'; return; }
     list.forEach(function (p) {
-      var li = document.createElement('li'); li.innerHTML = '<span>' + esc(p.c) + '　' + esc(p.name) + '</span><span>' + p.price + '</span>';
+      var li = document.createElement('li'); li.innerHTML = '<span>' + esc(tagOf(p)) + '　' + esc(p.name) + '</span><span>' + p.price + '</span>';
       li.onclick = function () { $('dlgManual').close(); addProduct(p, 'manual'); };
       ol.appendChild(li);
     });
@@ -598,5 +610,5 @@
     }).catch(function () {});
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-  window.__mc = S; window.__mcScan = onCode; window.__mcSync = sync; // 測試用
+  window.__mc = S; window.__mcScan = onCode; window.__mcTag = tagOf; window.__mcSync = sync; // 測試用
 })();

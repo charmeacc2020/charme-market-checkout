@@ -1,5 +1,5 @@
 /* 離線：把結帳頁的檔案存在手機上，斷網也開得起來。改版時把 VERSION 加一，手機下次有網路就換新版。 */
-var VERSION = 'mc-0.1.7';
+var VERSION = 'mc-0.1.8';
 var FILES = ['./', 'index.html', 'style.css', 'core.js', 'mock.js', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'logo.png',
   'vendor/barcode-detector-ponyfill.js', 'vendor/zxing_reader.wasm'];
 self.addEventListener('install', function (e) {
