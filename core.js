@@ -10,6 +10,9 @@
   'use strict';
 
   var GIFT_COLORS = ['銀', '金'];
+  /** 官網會員折扣（12/5 Claire：市集照官網給，可跟買三送一同時給；市集消費不算進官網會員累計） */
+  var MEMBER_RATE = { VIP: 0.88, SVIP: 0.85 };
+  var MEMBER_ZH = { VIP: 'VIP 88 折', SVIP: 'SVIP 85 折' };
   var TYPES = ['sale', 'exchange', 'return', 'loss', 'restock', 'void'];
 
   function pad(n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; }
@@ -39,7 +42,7 @@
       id: makeId(market, device, seq, tag), type: type, market: market, device: device,
       day: taipeiDay(now), t_first: null, t_done: null, secs: null,
       items: [], gifts: [], gifts_back: 0, total: 0,
-      pay: '', paid: null, member: '沒問', source: '沒問', reason: '', ref: '',
+      pay: '', paid: null, member: '沒問', level: '', level_via: '', source: '沒問', reason: '', ref: '',
       status: 'open', extra: {}
     };
   }
@@ -66,10 +69,25 @@
     return rec.gifts.length - before;
   }
 
-  function total(rec) {
+  /** 原價合計（還沒打會員折扣） */
+  function subtotal(rec) {
     var t = 0;
     for (var i = 0; i < rec.items.length; i++) t += rec.items[i].price * rec.items[i].qty;
     return t;
+  }
+  /** 應收：有官網會員等級就整筆打折、四捨五入到元。結帳、換貨補差額、退貨退款都照同一個折數 */
+  function total(rec) {
+    var t = subtotal(rec), r = MEMBER_RATE[rec.level];
+    if (r && (rec.type === 'sale' || rec.type === 'exchange' || rec.type === 'return')) t = Math.round(t * r);
+    return t === 0 ? 0 : t;
+  }
+  /** 設定會員等級（''＝清除）。via：電話／出示畫面 */
+  function setLevel(rec, level, via) {
+    rec.level = MEMBER_RATE[level] ? level : '';
+    rec.level_via = rec.level ? (via || '') : '';
+    if (rec.level) rec.member = '是';
+    rec.total = total(rec);
+    return rec;
   }
 
   /** 加一件。sign=+1 帶走／放進攤位；sign=-1 顧客拿回來（換貨、退貨） */
@@ -242,7 +260,7 @@
 
   /** 今日小結：一支手機（或全部）自己的紀錄 */
   function daySummary(records) {
-    var s = { revenue: 0, sales: 0, items: 0, voids: 0, gifts: { '銀': 0, '金': 0 }, loss: 0, pay: {}, secs: [], member: {}, source: {}, refunds: 0 };
+    var s = { revenue: 0, sales: 0, items: 0, voids: 0, gifts: { '銀': 0, '金': 0 }, loss: 0, pay: {}, secs: [], member: {}, source: {}, refunds: 0, levels: {}, memberOff: 0 };
     var eff = effective(records);
     records.forEach(function (r) { if (r.status === 'void' || r.type === 'void') s.voids++; });
     eff.forEach(function (r) {
@@ -257,6 +275,7 @@
         if (r.secs != null) s.secs.push(r.secs);
         s.member[r.member] = (s.member[r.member] || 0) + 1;
         s.source[r.source] = (s.source[r.source] || 0) + 1;
+        if (r.level) { s.levels[r.level] = (s.levels[r.level] || 0) + 1; s.memberOff += subtotal(r) - r.total; }
         r.gifts.forEach(function (g) { if (g.color) s.gifts[g.color] = (s.gifts[g.color] || 0) + 1; });
       }
       if (r.type === 'loss') r.items.forEach(function (it) { s.loss += Math.abs(it.qty); });
@@ -267,7 +286,7 @@
   }
 
   /** 匯出用：一件一列 */
-  var CSV_HEAD = ['紀錄編號', '類型', '狀態', '場次', '手機', '日期', '第一件時間', '完成時間', '秒數', '短碼', '貨號', '品名', '售價', '數量', '加入方式', '贈品', '總額', '付款', '收款', '會員', '來源', '報損原因', '作廢對象'];
+  var CSV_HEAD = ['紀錄編號', '類型', '狀態', '場次', '手機', '日期', '第一件時間', '完成時間', '秒數', '短碼', '貨號', '品名', '售價', '數量', '加入方式', '贈品', '總額', '付款', '收款', '會員', '來源', '報損原因', '作廢對象', '會員等級', '等級怎麼確認', '原價合計'];
   var TYPE_ZH = { sale: '結帳', exchange: '換貨', 'return': '退貨', loss: '報損', restock: '補貨到攤位', 'void': '作廢已結帳' };
   function fmtTime(ms) {
     if (ms == null) return '';
@@ -283,7 +302,7 @@
         return [r.id, TYPE_ZH[r.type] || r.type, r.status === 'done' ? '完成' : (r.status === 'void' ? '作廢' : '進行中'), r.market, r.device, r.day,
           fmtTime(r.t_first), fmtTime(r.t_done), r.secs,
           it ? it.c : '', it ? it.sku : '', it ? it.name : '', it ? it.price : '', it ? it.qty : '', it ? it.via : '',
-          gifts, r.total, r.pay, r.paid, r.member, r.source, r.reason, r.ref];
+          gifts, r.total, r.pay, r.paid, r.member, r.source, r.reason, r.ref, r.level || '', r.level_via || '', subtotal(r)];
       };
       if (!r.items.length) lines.push(base(null).map(csvCell).join(','));
       r.items.forEach(function (it) { lines.push(base(it).map(csvCell).join(',')); });
@@ -319,6 +338,7 @@
     if (TYPES.indexOf(r.type) < 0) return '類型不明';
     if (!r.id || !r.device || !r.market) return '缺編號、手機或場次';
     if (r.items.length > maxItems) return '一筆超過 ' + maxItems + ' 件';
+    if (r.level && !MEMBER_RATE[r.level]) return '會員等級不明';
     for (var i = 0; i < r.items.length; i++) {
       if (!r.items[i] || !knownSkus[r.items[i].sku]) return '貨號不在清單：' + (r.items[i] && r.items[i].sku);
       if (Math.abs(Number(r.items[i].qty)) !== 1) return '數量不對';
@@ -327,7 +347,8 @@
   }
 
   return {
-    GIFT_COLORS: GIFT_COLORS, TYPES: TYPES, TYPE_ZH: TYPE_ZH,
+    GIFT_COLORS: GIFT_COLORS, TYPES: TYPES, TYPE_ZH: TYPE_ZH, MEMBER_RATE: MEMBER_RATE, MEMBER_ZH: MEMBER_ZH,
+    subtotal: subtotal, setLevel: setLevel,
     makeId: makeId, randomTag: randomTag, fingerprint: fingerprint, marketShort: marketShort, taipeiDay: taipeiDay, newRecord: newRecord,
     genuineCount: genuineCount, giftsDue: giftsDue, syncGifts: syncGifts, total: total,
     addItem: addItem, removeItem: removeItem, checkReady: checkReady, finish: finish, voidOpen: voidOpen,

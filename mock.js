@@ -24,7 +24,7 @@
     };
   }
   window.MarketMock = {
-    products: function () { return Promise.resolve({ ok: true, products: DEMO_PRODUCTS, config: config() }); },
+    products: function () { return Promise.resolve({ ok: true, products: DEMO_PRODUCTS, config: config(), members: { salt: 'demo', at: '示範', rows: [['h7f822554d17e1abe', 'VIP'], ['hdb314bdfda46583e', 'SVIP']] } }); },
     post: function (body) {
       var s = load();
       var known = {}; DEMO_PRODUCTS.forEach(function (p) { known[p.sku] = 1; });

@@ -3,7 +3,7 @@
  * 這支程式裡沒有金鑰、成本、官網庫存。 */
 (function () {
   'use strict';
-  var VERSION = '0.1.8（2026-12-02）';
+  var VERSION = '0.1.9（2026-12-05）';
   var C = window.MarketCore;
   var $ = function (id) { return document.getElementById(id); };
   var LS = {
@@ -15,6 +15,7 @@
     settings: LS.get('mc.settings', { market: '', device: '', endpoint: '', key: '', seq: 0, tag: '' }),
     rejected: LS.get('mc.rejected', []),           // 紀錄表退回、要人處理的編號
     catalog: LS.get('mc.catalog', null),          // {products, config, at}
+    members: LS.get('mc.members', null),          // {salt, at, n, map:{打亂後號碼: 等級}}：只有 VIP／SVIP，沒有真的電話
     records: LS.get('mc.records', {}),             // id -> 紀錄（這支手機的）
     order: LS.get('mc.order', []),                 // 紀錄先後
     queue: LS.get('mc.queue', []),                 // 還沒上傳的編號
@@ -70,6 +71,7 @@
     if (!S.settings.tag) S.settings.tag = C.randomTag();
     var r = C.newRecord(mode, S.settings.market, S.settings.device, S.settings.seq, Date.now(), S.settings.tag);
     S.records[r.id] = r; S.order.push(r.id); S.openId = r.id; S.mode = mode; S.exSide = -1;
+    if (typeof resetMemberUi === 'function' && mode !== 'void') resetMemberUi();
     saveAll(); return r;
   }
   function cur() { return openRec() || startNew(S.mode); }
@@ -192,6 +194,8 @@
     var dm = $('diffMsg'); dm.textContent = '';
     if (r.type === 'exchange' && r.items.length) dm.textContent = r.total > 0 ? '請顧客補 ' + r.total + ' 元' : (r.total < 0 ? '要退顧客 ' + (-r.total) + ' 元' : '不用補錢');
     if (r.type === 'return' && r.items.length) dm.textContent = '要退顧客 ' + (-r.total) + ' 元';
+    if (r.level && r.items.length) dm.textContent = (dm.textContent ? dm.textContent + '．' : '') + '原價 ' + money(C.subtotal(r)) + '，' + C.MEMBER_ZH[r.level];
+    renderMember(r);
     var next = $('btnNext');
     next.textContent = { sale: '去收款', exchange: (r.total > 0 ? '去收款' : '換貨完成'), 'return': '退貨完成', loss: '報損完成', restock: '補貨完成' }[r.type];
     next.disabled = r.items.length === 0;
@@ -200,6 +204,7 @@
   function renderPay() {
     var r = openRec(); if (!r) { S.view = 'v-scan'; return render(); }
     $('payTotal').textContent = money(r.total);
+    $('payNote').textContent = r.level ? '已打 ' + C.MEMBER_ZH[r.level] + '（原價 ' + money(C.subtotal(r)) + '）．照這個金額寫收據' : '照這個金額寫收據';
     function opts(boxId, list, key) {
       var box = $(boxId); box.innerHTML = '';
       list.forEach(function (x) {
@@ -242,6 +247,64 @@
     }
   }
 
+  /* ---------- 官網會員折扣（12/5 Claire：顧客報手機號碼查，查不到才請她出示官網會員頁） ---------- */
+  var memUi = { phone: '', state: '' }; // state: ''／notfound／nolist
+  function normPhone(t) {
+    var d = String(t || '').replace(/\D/g, '');
+    if (d.indexOf('886') === 0) d = '0' + d.slice(3);
+    if (d.charAt(0) === '9' && d.length === 9) d = '0' + d;
+    return d;
+  }
+  function hashPhone(salt, phone) {
+    if (!(window.crypto && crypto.subtle)) return Promise.reject(new Error('nocrypto'));
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + phone)).then(function (b) {
+      return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('').slice(0, 16);
+    }).then(function (x) { return 'h' + x; // 與 tools/member_levels.py 相同：前面加 h，試算表才不會當成數字
+    });
+  }
+  function storeMembers(m) {
+    if (!m || !m.salt || !m.rows) return;
+    var map = {}; m.rows.forEach(function (x) { map[x[0]] = x[1]; });
+    S.members = { salt: m.salt, at: m.at || '', n: m.rows.length, map: map }; LS.set('mc.members', S.members);
+  }
+  function renderMember(r) {
+    var box = $('memberBox');
+    var show = (r.type === 'sale' || r.type === 'exchange' || r.type === 'return') && r.items.length > 0;
+    box.hidden = !show; if (!show) return;
+    var on = !!r.level;
+    $('mAsk').hidden = on; $('mOn').hidden = !on;
+    if (on) { $('mOnText').textContent = C.MEMBER_ZH[r.level] + '．' + (r.level_via === '電話' ? '電話查到' : '看過會員頁'); $('mResult').textContent = ''; $('mShow').hidden = true; return; }
+    var res = $('mResult');
+    if (memUi.state === 'notfound') res.textContent = memUi.phone + ' 查不到 VIP／SVIP（也可能電話在官網填的不一樣）';
+    else if (memUi.state === 'nolist') res.textContent = '這支手機還沒有會員名單，有網路時到「設定」按儲存';
+    else if (memUi.state === 'bad') res.textContent = '號碼看起來不完整，請再確認';
+    else res.textContent = S.members ? '' : '這支手機還沒有會員名單（有網路時到「設定」按儲存）';
+    $('mShow').hidden = !(memUi.state === 'notfound' || memUi.state === 'nolist');
+  }
+  function lookupPhone() {
+    var r = openRec(); if (!r) return;
+    var ph = normPhone($('mPhone').value); memUi.phone = ph;
+    if (ph.length < 8) { memUi.state = 'bad'; renderScan(); return; }
+    if (!S.members) { memUi.state = 'nolist'; renderScan(); return; }
+    hashPhone(S.members.salt, ph).then(function (h) {
+      var lv = S.members.map[h];
+      if (lv) { C.setLevel(r, lv, '電話'); memUi = { phone: '', state: '' }; $('mPhone').value = ''; saveAll(); beep(true); flash('查到 ' + C.MEMBER_ZH[lv] + '，已打折'); }
+      else { memUi.state = 'notfound'; beep(false); }
+      renderScan();
+    }).catch(function () { memUi.state = 'nolist'; renderScan(); });
+  }
+  $('mLookup').onclick = lookupPhone;
+  $('mPhone').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); lookupPhone(); } });
+  document.querySelectorAll('#mShow button').forEach(function (b) {
+    b.onclick = function () {
+      var r = openRec(); if (!r) return;
+      if (b.dataset.lv) { C.setLevel(r, b.dataset.lv, '出示畫面'); flash('已打 ' + C.MEMBER_ZH[b.dataset.lv]); }
+      memUi = { phone: '', state: '' }; $('mPhone').value = ''; saveAll(); renderScan();
+    };
+  });
+  $('mClear').onclick = function () { var r = openRec(); if (!r) return; C.setLevel(r, ''); saveAll(); renderScan(); flash('已取消會員折扣'); };
+  function resetMemberUi() { memUi = { phone: '', state: '' }; if ($('mPhone')) $('mPhone').value = ''; }
+
   /* ---------- 完成、作廢 ---------- */
   function confirmBox(text) {
     return new Promise(function (res) {
@@ -268,7 +331,7 @@
     var amount = '', detail = '';
     if (r.type === 'sale') {
       amount = money(r.total);
-      detail = n + ' 件' + (r.gifts && r.gifts.length ? '＋贈品 ' + r.gifts.length + ' 對' : '') + '．' + (r.pay || '');
+      detail = n + ' 件' + (r.gifts && r.gifts.length ? '＋贈品 ' + r.gifts.length + ' 對' : '') + '．' + (r.pay || '') + (r.level ? '<br>' + C.MEMBER_ZH[r.level] + '（原價 ' + money(C.subtotal(r)) + '）' : '');
       if (r.pay === '現金' && r.paid != null) detail += '<br>收 ' + r.paid.toLocaleString('en-US') + '，<b>找 ' + C.change(r.total, r.paid).toLocaleString('en-US') + '</b>';
     } else if (r.type === 'exchange') {
       amount = r.total > 0 ? '補收 ' + money(r.total) : r.total < 0 ? '退 ' + money(-r.total) : '不用補錢';
@@ -413,6 +476,7 @@
     h += '<div class="label">各付款方式（拿來對現金）</div>';
     cfg().payments.forEach(function (p) { kv(p, money(s.pay[p] || 0)); });
     if (s.refunds) kv('現金抽屜應有（現金－退給顧客）', money((s.pay['現金'] || 0) - s.refunds));
+    if (s.levels.VIP || s.levels.SVIP) kv('官網會員打折', 'VIP ' + (s.levels.VIP || 0) + ' 筆．SVIP ' + (s.levels.SVIP || 0) + ' 筆．共少收 ' + money(s.memberOff));
     if (s.medianSecs != null) kv('結帳秒數（中間值）', s.medianSecs + ' 秒');
     kv('未上傳', S.queue.length + ' 筆');
     $('sumBody').innerHTML = h;
@@ -431,6 +495,7 @@
       var li = document.createElement('li');
       var isVoid = r.status === 'void' || voided[r.id];
       var label = (C.TYPE_ZH[r.type] || r.type) + '　' + C.fmtTime(r.t_done).slice(0, 5) + '　' + (r.type === 'void' ? '作廢 ' + r.ref : (r.type === 'loss' || r.type === 'restock' ? r.items.length + ' 對' : money(r.total)));
+      if (r.level) label += '　' + r.level;
       var detail = r.items.map(function (it) { return (it.qty < 0 ? '拿回 ' : '') + esc(it.name); }).concat((r.gifts || []).map(function (g) { return '贈品 ' + esc(g.color || '未選色'); })).join('<br>');
       li.innerHTML = '<span class="n' + (isVoid && r.type !== 'void' ? ' void' : '') + '">' + esc(label) + (detail ? '<small class="items" hidden><br>' + detail + '</small>' : '') + (r.rejected ? '<br><b style="color:var(--warn)">紀錄表不收：' + esc(r.rejected) + '</b>' : '') + (S.queue.indexOf(r.id) >= 0 ? '<br><small>未上傳</small>' : '') + '</span>';
       if (r.items.length) {
@@ -479,7 +544,7 @@
     if (!standalone) warn.push('目前不是從主畫面圖示打開。iPhone 請先「加入主畫面」，再從圖示打開設定，否則設定會分開存。');
     if (S.catalog && Date.now() - S.catalog.at > 2 * 86400000) warn.push('商品清單是 ' + Math.round((Date.now() - S.catalog.at) / 86400000) + ' 天前下載的，出攤前請按一次儲存重新下載。');
     $('setWarn').textContent = warn.join(' ');
-    $('verInfo').textContent = '版本 ' + VERSION + (S.catalog ? '．商品 ' + S.catalog.products.length + ' 款' : '');
+    $('verInfo').textContent = '版本 ' + VERSION + (S.catalog ? '．商品 ' + S.catalog.products.length + ' 款' : '') + (S.members ? '．會員名單 ' + S.members.n + ' 筆' + (S.members.at ? '（' + S.members.at + ' 更新）' : '') : '．還沒有會員名單');
   }
   $('btnSave').onclick = function () {
     var st = S.settings, dev = $('sDevice').value.trim().replace(/[-\s]/g, '');
@@ -490,7 +555,7 @@
     if (!st.endpoint) { $('setMsg').textContent = '請填紀錄表網址（試用可填 demo）'; return; }
     $('setMsg').textContent = '下載商品清單中…';
     api('GET', { action: 'products' }).then(function (j) {
-      S.catalog = { products: j.products, config: j.config, at: Date.now() }; LS.set('mc.catalog', S.catalog); indexCatalog();
+      S.catalog = { products: j.products, config: j.config, at: Date.now() }; LS.set('mc.catalog', S.catalog); indexCatalog(); storeMembers(j.members);
       var r = openRec(); if (r && (r.device !== st.device || r.market !== st.market)) { delete S.records[r.id]; S.order = S.order.filter(function (x) { return x !== r.id; }); S.openId = null; }
       saveAll(); $('setMsg').textContent = '完成：' + j.products.length + ' 款商品。'; renderSet(); render();
     }).catch(function (e) { saveAll(); $('setMsg').textContent = '下載失敗：' + (e.message || '可能沒網路或通行碼錯誤'); });
@@ -606,7 +671,7 @@
   if (ready() && S.settings.endpoint !== 'demo') {
     api('GET', { action: 'products' }).then(function (j) {
       if (!j || !j.products || !j.products.length) return;
-      S.catalog = { products: j.products, config: j.config, at: Date.now() }; LS.set('mc.catalog', S.catalog); indexCatalog(); render();
+      S.catalog = { products: j.products, config: j.config, at: Date.now() }; LS.set('mc.catalog', S.catalog); indexCatalog(); storeMembers(j.members); render();
     }).catch(function () {});
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
