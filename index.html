@@ -42,18 +42,18 @@
     <div id="sum"><span id="count">0 件</span><span id="total">NT$ 0</span></div>
     <p id="diffMsg" class="hint"></p>
     <div id="memberBox" hidden>
-      <div class="label">官網 VIP／SVIP 打折：請顧客報手機號碼（可跳過）</div>
+      <div class="label">有官網會員嗎？請顧客報手機號碼（可跳過）</div>
       <div id="mAsk" class="memrow">
         <input id="mPhone" type="tel" inputmode="numeric" placeholder="例如 0912345678" autocomplete="off">
         <button id="mLookup" type="button" class="ghost">查</button>
       </div>
       <div id="mResult" class="hint"></div>
       <div id="mShow" hidden>
-        <div class="hint">請顧客打開官網「會員中心」給你看等級。打不開或不想找，就照一般價。</div>
+        <div id="mShowHint" class="hint">請顧客打開官網「會員中心」給你看等級。打不開或不想找，就照一般價。</div>
         <div class="grid3">
           <button type="button" data-lv="VIP">畫面是 VIP</button>
           <button type="button" data-lv="SVIP">畫面是 SVIP</button>
-          <button type="button" data-lv="">照一般價</button>
+          <button type="button" data-lv="" id="mPlain">照一般價</button>
         </div>
       </div>
       <div id="mOn" hidden><span id="mOnText"></span><button id="mClear" type="button" class="ghost">取消折扣</button></div>
@@ -78,8 +78,6 @@
       <input id="cashOther" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="輸入顧客給的金額，例如 3070" autocomplete="off" hidden>
       <div id="changeMsg" class="mid"></div>
     </div>
-    <div class="label">是官網會員嗎？（可跳過）</div>
-    <div id="members" class="grid2"></div>
     <div class="label">從哪裡知道我們？（可跳過）</div>
     <div id="sources" class="grid2"></div>
     <div class="row2">

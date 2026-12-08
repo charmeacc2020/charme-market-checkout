@@ -19,12 +19,13 @@
   function config() {
     return {
       giftEvery: 3, payments: ['現金', 'LINE Pay', 'TWQR', '其他'],
-      members: ['是', '不是'], sources: ['路過看到', 'IG／FB 等社群', '親友推薦', '看到廣告', '之前買過', '其他'],
-      lossReasons: ['掉地上／壞掉', '找不到', '其他'], markets: ['有吉市', '出外人', '測試'], maxItems: 30
+      sources: ['路過看到', 'IG／FB 等社群', '親友推薦', '看到廣告', '之前買過', '其他'],
+      lossReasons: ['掉地上／壞掉', '找不到', '其他'], markets: ['有吉市', '測試'], maxItems: 30
     };
   }
   window.MarketMock = {
-    products: function () { return Promise.resolve({ ok: true, products: DEMO_PRODUCTS, config: config(), members: { salt: 'demo', at: '示範', rows: [['h7f822554d17e1abe', 'VIP'], ['hdb314bdfda46583e', 'SVIP']] } }); },
+    products: function () { return Promise.resolve({ ok: true, products: DEMO_PRODUCTS, config: config(), members: { salt: 'demo', at: '示範', n: 3 } }); },
+    members: function () { return Promise.resolve({ ok: true, members: { salt: 'demo', at: '示範', n: 3, v: '7f822554d1', s: 'db314bdfda', g: '541cc65817' } }); },
     post: function (body) {
       var s = load();
       var known = {}; DEMO_PRODUCTS.forEach(function (p) { known[p.sku] = 1; });
