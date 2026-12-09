@@ -3,7 +3,7 @@
  * 這支程式裡沒有金鑰、成本、官網庫存。 */
 (function () {
   'use strict';
-  var VERSION = '0.2.0（2026-12-08）';
+  var VERSION = '0.2.1（2026-12-09）';
   var C = window.MarketCore;
   var $ = function (id) { return document.getElementById(id); };
   var LS = {
@@ -601,6 +601,20 @@
       refreshMembers(j.members).then(function () { $('setMsg').textContent = '完成：' + n + ' 款商品。'; renderSet(); render(); },
         function () { $('setMsg').textContent = '完成：' + n + ' 款商品。會員名單下載失敗，有網路時再按一次儲存。'; renderSet(); });
     }).catch(function (e) { saveAll(); $('setMsg').textContent = '下載失敗：' + (e.message || '可能沒網路或通行碼錯誤'); });
+  };
+  // 清掉測試紀錄（0.2.1）：只清這支手機上「測試」場次的紀錄與被退回清單；雲端紀錄表、設定、商品清單、會員名單都不動
+  $('btnClearTest').onclick = function () {
+    var o = openRec();
+    if (o && o.market === '測試' && o.items.length) { $('clearMsg').textContent = '結帳頁還有一筆測試沒完成，先完成或作廢'; return; }
+    var preview = C.clearTestRecords(S);
+    if (!preview.n && !preview.listed) { $('clearMsg').textContent = '這支手機沒有測試紀錄'; return; }
+    confirmBox('清掉這支手機上 ' + preview.n + ' 筆「測試」場次的紀錄？只清這支手機，紀錄表不會動，其他場次的紀錄也不會動。').then(function (y) {
+      if (!y) return;
+      var x = C.clearTestRecords(S);
+      S.records = x.records; S.order = x.order; S.queue = x.queue; S.rejected = x.rejected; S.openId = x.openId;
+      saveAll(); render(); renderSet();
+      $('clearMsg').textContent = '已清掉 ' + x.n + ' 筆測試紀錄。被退回 ' + S.rejected.length + ' 筆、未上傳 ' + S.queue.length + ' 筆。';
+    });
   };
   $('btnTestScan').onclick = function () { S.view = 'v-scan'; render(); startCam(); flash('對著任一張標籤，掃到會「嗶」一聲'); };
 

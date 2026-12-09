@@ -289,6 +289,27 @@
     return s;
   }
 
+  /** 清掉測試紀錄（0.2.1，Claire 12/9）：只清這支手機上場次為「測試」的紀錄，
+   * 以及它們在未上傳佇列、被退回清單裡的編號。紀錄內容已不在手機上、但編號開頭是「測試-」的，也一併從兩張清單拿掉。
+   * 其他場次、設定、流水號都不動（流水號不倒回，之後的編號才不會跟紀錄表上已有的撞）。
+   * st：{records, order, queue, rejected, openId}；回傳 {records, order, queue, rejected, openId, n}，不改原本的物件 */
+  function clearTestRecords(st) {
+    var testPrefix = marketShort('測試') + '-', gone = {}, records = {}, n = 0;
+    Object.keys(st.records || {}).forEach(function (id) {
+      var r = st.records[id];
+      if (r && r.market === '測試') { gone[id] = 1; n++; } else records[id] = r;
+    });
+    function keep(id) { return !gone[id] && !(!records[id] && String(id).indexOf(testPrefix) === 0); }
+    var rejected = (st.rejected || []).filter(keep);
+    var queue = (st.queue || []).filter(keep);
+    return {
+      records: records, order: (st.order || []).filter(function (id) { return !gone[id]; }),
+      queue: queue, rejected: rejected,
+      openId: st.openId && gone[st.openId] ? null : (st.openId || null), n: n,
+      listed: (st.rejected || []).length - rejected.length + (st.queue || []).length - queue.length
+    };
+  }
+
   /** 匯出用：一件一列 */
   var CSV_HEAD = ['紀錄編號', '類型', '狀態', '場次', '手機', '日期', '第一件時間', '完成時間', '秒數', '短碼', '貨號', '品名', '售價', '數量', '加入方式', '贈品', '總額', '付款', '收款', '會員', '來源', '報損原因', '作廢對象', '會員等級', '等級怎麼確認', '原價合計', '會員碼'];
   var TYPE_ZH = { sale: '結帳', exchange: '換貨', 'return': '退貨', loss: '報損', restock: '補貨到攤位', 'void': '作廢已結帳' };
@@ -359,6 +380,6 @@
     change: change, cashOptions: cashOptions,
     giftSku: giftSku, effective: effective, deltas: deltas, boothStatus: boothStatus,
     restockSuggestion: restockSuggestion, needsRefillNow: needsRefillNow, daySummary: daySummary,
-    toCsv: toCsv, fmtTime: fmtTime, mergeIncoming: mergeIncoming, validate: validate
+    toCsv: toCsv, fmtTime: fmtTime, mergeIncoming: mergeIncoming, validate: validate, clearTestRecords: clearTestRecords
   };
 });
